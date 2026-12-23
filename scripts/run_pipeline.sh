@@ -8,7 +8,7 @@
 #   bash scripts/run_pipeline.sh --rows 500000        # jumlah transaksi simulasi (default 2.000.000)
 #   RUN_IN_DOCKER=1 bash scripts/run_pipeline.sh      # jalankan lewat container app (docker compose)
 #
-# Tahap: generate, collect, stream, clean, features, validate_silver, classify, risk, trends,
+# Tahap: generate, collect, stream, spark_stream, clean, features, validate_silver, classify, risk, trends,
 #        validate_gold, evaluate, load
 set -euo pipefail
 
@@ -64,9 +64,18 @@ stage_stream() {
   "${PY[@]}" ingestion/kafka_consumer.py --sources transactions --group-id "$gid" --from-beginning \
       --idle-timeout 20 --batch-seconds 5 &
   local cpid=$!
+  # Spark Structured Streaming membaca topik yang sama (consumer group sendiri) dan menulis ke gold + PostgreSQL
+  "${PY[@]}" processing/spark_streaming.py --source transactions --timeout "${SPARK_STREAM_SECONDS:-120}" --postgres &
+  local spid=$!
   sleep 8
   "${PY[@]}" ingestion/kafka_producer.py --source transactions --rate 2000 --limit "$STREAM_LIMIT"
   wait "$cpid"
+  wait "$spid" || true
+}
+stage_spark_stream() {
+  log "spark_stream: Kafka -> Spark Structured Streaming -> gold/stream_* dan PostgreSQL"
+  # Jalankan stage stream (producer) di terminal lain atau sebelum ini; --available-now memproses semua pesan lalu berhenti.
+  "${PY[@]}" processing/spark_streaming.py --available-now --postgres
 }
 stage_clean()           { log "clean: bronze -> silver (Spark)";      "${PY[@]}" processing/spark_cleaning.py; }
 stage_features()        { log "features: fitur silver (Spark)";       "${PY[@]}" processing/feature_engineering.py; }
@@ -86,7 +95,7 @@ case "$STAGE" in
     [[ "$WITH_YOUTUBE" -eq 1 ]] && run collect
     for s in clean features validate_silver classify risk trends validate_gold evaluate load; do run "$s"; done
     echo; echo "Pipeline selesai. Dashboard: http://localhost:3000 (Metabase)" ;;
-  generate|collect|stream|clean|features|validate_silver|classify|risk|trends|validate_gold|evaluate|load)
+  generate|collect|stream|spark_stream|clean|features|validate_silver|classify|risk|trends|validate_gold|evaluate|load)
     run "$STAGE" ;;
   *) echo "Tahap tidak dikenal: $STAGE"; exit 1 ;;
 esac

@@ -76,3 +76,32 @@ CREATE TABLE IF NOT EXISTS trend_access_paths (
     unique_visitors  BIGINT,
     error_rate       DOUBLE PRECISION
 );
+
+-- Hasil Spark Structured Streaming (processing/spark_streaming.py --postgres), diisi terus selama demo.
+CREATE TABLE IF NOT EXISTS stream_comments (
+    comment_id       TEXT PRIMARY KEY,
+    video_id         TEXT,
+    video_title      TEXT,
+    published_at     TIMESTAMP,
+    text_clean       TEXT,
+    predicted_label  TEXT NOT NULL,          -- judol | bukan
+    confidence       DOUBLE PRECISION,       -- kosong kalau memakai skor kata kunci
+    keyword_score    DOUBLE PRECISION,
+    processed_at     TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_stream_comments_label ON stream_comments (predicted_label);
+CREATE INDEX IF NOT EXISTS idx_stream_comments_processed ON stream_comments (processed_at);
+
+CREATE TABLE IF NOT EXISTS stream_receiver_windows (
+    window_start          TIMESTAMP,
+    receiver_id           TEXT,
+    tx_count              BIGINT,
+    small_tx_count        BIGINT,
+    unique_small_senders  BIGINT,
+    night_ratio           DOUBLE PRECISION,
+    total_amount          BIGINT,
+    is_alert              BOOLEAN,
+    processed_at          TIMESTAMP,
+    PRIMARY KEY (window_start, receiver_id)
+);
+CREATE INDEX IF NOT EXISTS idx_srw_alert ON stream_receiver_windows (is_alert, window_start);

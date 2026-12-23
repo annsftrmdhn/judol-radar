@@ -63,8 +63,23 @@ bash scripts/run_pipeline.sh --stage clean
 RUN_IN_DOCKER=1 bash scripts/run_pipeline.sh
 ```
 
-Tahap: `generate, collect, stream, clean, features, validate_silver, classify, risk, trends, validate_gold, evaluate, load`.
+Tahap: `generate, collect, stream, spark_stream, clean, features, validate_silver, classify, risk, trends, validate_gold, evaluate, load`.
 Tahap `stream` (Kafka) tidak ikut `all`; jalankan terpisah untuk demo velocity.
+
+### Streaming dengan Spark Structured Streaming
+
+`processing/spark_streaming.py` membaca topik Kafka langsung (bukan lewat file), menandai komentar (model MLlib
+`gold/models/comment_classifier`, atau skor kata kunci bila model belum dilatih) dan transaksi, serta menghitung
+jendela 1 menit per rekening penerima (banyak pengirim berbeda untuk setoran kecil = kandidat penampung).
+Hasil masuk ke `gold/stream_*` dan tabel PostgreSQL `stream_comments` dan `stream_receiver_windows` (dengan `--postgres`).
+
+```bash
+python processing/spark_streaming.py --postgres                 # terminal 1: jalan terus
+python ingestion/kafka_producer.py --source transactions --rate 500 --loop   # terminal 2
+```
+
+Bila volume Postgres sudah ada sebelum tabel `stream_*` ditambahkan, jalankan `python warehouse/load_gold_data.py --init --tables top_keywords`
+sekali untuk menerapkan `schema.sql` (idempotent).
 
 ### 3. Dashboard
 
