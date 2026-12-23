@@ -37,6 +37,7 @@ if [[ "${1:-}" == "--docker" ]]; then
     sleep 10
   done
   docker compose ps
+  bash scripts/create_kafka_topics.sh
   echo "Jalankan pipeline: RUN_IN_DOCKER=1 bash scripts/run_pipeline.sh"
 fi
 

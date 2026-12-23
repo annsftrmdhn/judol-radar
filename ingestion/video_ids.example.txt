@@ -1,0 +1,7 @@
+# Daftar video YouTube yang komentarnya akan diambil. Salin file ini menjadi ingestion/video_ids.txt lalu isi.
+# Satu video id per baris (bagian setelah v= pada URL), teks setelah spasi diabaikan, baris berawalan # dilewati.
+# Pilih video populer (berita, musik, podcast) yang kolom komentarnya sering dibanjiri spam judol.
+# Kalau video_ids.txt tidak ada, collector memakai chart trending Indonesia (--trending --region ID).
+#
+# contoh_video_id_1   judul bebas sebagai pengingat
+# contoh_video_id_2
