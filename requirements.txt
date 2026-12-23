@@ -1,0 +1,8 @@
+pyspark==3.5.1
+pandas>=2.1
+numpy>=1.26
+pyarrow>=14
+requests>=2.31
+kafka-python>=2.0.2
+boto3>=1.34
+psycopg2-binary>=2.9
