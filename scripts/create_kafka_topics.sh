@@ -6,7 +6,14 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-if [[ -f .env ]]; then set -a; source .env; set +a; fi
+# Git Bash di Windows mengubah path "/opt/..." menjadi path Windows; matikan konversi itu.
+export MSYS_NO_PATHCONV=1
+# Baca hanya variabel KAFKA_* dari .env (tanpa "source", supaya nilai lain seperti API key tidak dieksekusi atau tercetak).
+if [[ -f .env ]]; then
+  while IFS='=' read -r k v; do
+    [[ "$k" == KAFKA_* ]] && export "$k=$(echo "$v" | tr -d '\r' | sed -E "s/^\s+//; s/^[\"']|[\"']$//g")"
+  done < <(grep -E '^KAFKA_[A-Z_]+=' .env || true)
+fi
 
 PARTITIONS="${KAFKA_PARTITIONS:-3}"
 TOPICS=("${KAFKA_TOPIC_COMMENTS:-judol.comments}" "${KAFKA_TOPIC_TRANSACTIONS:-judol.transactions}" "${KAFKA_TOPIC_ACCESS_LOGS:-judol.access_logs}")

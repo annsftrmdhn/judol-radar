@@ -1,6 +1,8 @@
 """Konfigurasi Kafka: alamat broker, nama topik, dan kolom kunci jawaban yang dibuang saat streaming."""
 import os
 
+from config import env  # noqa: F401  (memuat .env)
+
 # Dari host/VM: localhost:29092. Dari dalam container compose: kafka:9092 (diatur di docker-compose.yml).
 BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:29092")
 

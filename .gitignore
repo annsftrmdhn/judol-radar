@@ -16,3 +16,6 @@ data/gold/*
 
 # checkpoint Spark Structured Streaming
 data/checkpoints/
+
+# dataset eksternal (lisensi belum dicek), jangan di-commit
+data/external/

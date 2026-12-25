@@ -268,6 +268,9 @@ def generate_synthetic(n, out_path, spam_ratio=0.25, seed=11):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):  # judul video bisa berisi emoji; konsol Windows (cp1252) akan error tanpa ini
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--video-ids", nargs="*", default=[], help="satu atau lebih video id")
     ap.add_argument("--video-file", help="file berisi video id, satu per baris")

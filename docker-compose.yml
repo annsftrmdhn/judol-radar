@@ -66,7 +66,7 @@ services:
     restart: unless-stopped
 
   app:
-    image: python:3.11-slim
+    image: python:3.11-slim-bookworm   # dipatok ke Debian 12: di Debian 13 paket openjdk-17 sudah tidak ada
     container_name: judol-app
     working_dir: /app
     env_file: .env
