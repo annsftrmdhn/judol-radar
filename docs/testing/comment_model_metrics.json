@@ -1,0 +1,16 @@
+{
+  "tp": 242,
+  "fp": 0,
+  "fn": 0,
+  "tn": 682,
+  "accuracy": 1.0,
+  "precision": 1.0,
+  "recall": 1.0,
+  "f1": 1.0,
+  "auc": 1.0,
+  "train_rows": 3903,
+  "test_rows": 924,
+  "manual_labels_used": 0,
+  "evaluated_at": "2026-12-26T13:48:24",
+  "note": "Label latih dari aturan kata kunci + review manual; lihat model_evaluation.py"
+}
