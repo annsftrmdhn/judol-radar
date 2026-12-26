@@ -1,0 +1,32 @@
+{
+  "evaluated_at": "2026-12-26T14:50:49",
+  "comments": {
+    "skipped": "tidak ada label manual maupun true_label; isi review_sample.csv dan pakai --manual-labels"
+  },
+  "transactions": {
+    "medium_atau_high": {
+      "tp": 14781,
+      "fp": 0,
+      "fn": 219,
+      "tn": 485000,
+      "precision": 1.0,
+      "recall": 0.9854,
+      "f1": 0.9926,
+      "accuracy": 0.9996
+    },
+    "hanya_high": {
+      "tp": 13104,
+      "fp": 0,
+      "fn": 1896,
+      "tn": 485000,
+      "precision": 1.0,
+      "recall": 0.8736,
+      "f1": 0.9325,
+      "accuracy": 0.9962
+    },
+    "recall_per_pola": {
+      "judol_forward": 0.98,
+      "judol_deposit": 0.986
+    }
+  }
+}

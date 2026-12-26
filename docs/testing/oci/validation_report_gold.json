@@ -1,0 +1,33 @@
+{
+  "layer": "gold",
+  "checked_at": "2026-12-26T15:16:39",
+  "results": [
+    {
+      "dataset": "gold/comments",
+      "status": "PASS",
+      "problems": [],
+      "rows": 15366,
+      "null_counts": {
+        "comment_id": 0,
+        "text_clean": 0,
+        "predicted_label": 0,
+        "confidence": 0,
+        "model_version": 0
+      },
+      "duplicate_ids": 0
+    },
+    {
+      "dataset": "gold/transaction_risk",
+      "status": "PASS",
+      "problems": [],
+      "rows": 500000,
+      "null_counts": {
+        "transaction_id": 0,
+        "risk_score": 0,
+        "risk_level": 0,
+        "rule_flags": 0
+      },
+      "duplicate_ids": 0
+    }
+  ]
+}
