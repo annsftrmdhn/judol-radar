@@ -1,0 +1,50 @@
+{
+  "layer": "silver",
+  "checked_at": "2026-12-26T14:34:31",
+  "results": [
+    {
+      "dataset": "silver/comments",
+      "status": "PASS",
+      "problems": [],
+      "rows": 15366,
+      "null_counts": {
+        "comment_id": 0,
+        "video_id": 0,
+        "channel_id": 0,
+        "published_at": 0,
+        "text": 0,
+        "like_count": 0
+      },
+      "duplicate_ids": 0
+    },
+    {
+      "dataset": "silver/transactions",
+      "status": "PASS",
+      "problems": [],
+      "rows": 500000,
+      "null_counts": {
+        "transaction_id": 0,
+        "timestamp": 0,
+        "amount": 0,
+        "sender_id": 0,
+        "receiver_id": 0,
+        "description": 0,
+        "channel": 0
+      },
+      "duplicate_ids": 0
+    },
+    {
+      "dataset": "silver/access_logs",
+      "status": "PASS",
+      "problems": [],
+      "rows": 30,
+      "null_counts": {
+        "timestamp": 0,
+        "ip_hash": 0,
+        "path": 0,
+        "user_agent": 0,
+        "status_code": 0
+      }
+    }
+  ]
+}

@@ -57,6 +57,10 @@ HIGH, LOW = 3.0, 1.0
 _PATTERNS = {k: re.compile(r"(?<![a-z])" + re.escape(k) + r"(?![a-z])") for k in KEYWORDS}
 
 
+# nama situs judol: huruf diikuti angka khas (jarum77, berkah99, gelora4d); mention @nama dan URL dikecualikan
+SITE = re.compile(r"(?<![@\w./=?-])[a-z]{3,}(?:4d|88|99|77|168|138|303)(?!\w)")
+
+
 def keyword_score(text_clean, has_url, author_style_flag, emoji_count):
     """Skor judol dari kata kunci + sinyal tambahan. Return (skor, label, kata yang cocok)."""
     norm = text_clean or ""
@@ -71,6 +75,9 @@ def keyword_score(text_clean, has_url, author_style_flag, emoji_count):
         elif weight >= 1.5 and len(flat) >= 5 and flat in squashed:  # huruf direnggangkan: g a c o r
             matched.append(kw + "(renggang)")
             score += weight
+    if SITE.search(norm):
+        matched.append("nama_situs")
+        score += HIGH
     if has_url:
         score += 1
         matched.append("url")
@@ -94,7 +101,7 @@ def add_weak_labels(feats):
     return feats.withColumn("weak", w).select("*", "weak.score", "weak.weak_label", "weak.matched").drop("weak")
 
 
-def build_pipeline(num_features=1 << 14):
+def build_pipeline(num_features=1 << 14, weight_col=None):
     return Pipeline(stages=[
         RegexTokenizer(inputCol="text_clean", outputCol="tokens", pattern="[a-z0-9]+", gaps=False),
         HashingTF(inputCol="tokens", outputCol="tf", numFeatures=num_features),
@@ -102,7 +109,8 @@ def build_pipeline(num_features=1 << 14):
         VectorAssembler(inputCols=NUMERIC, outputCol="num_raw"),
         StandardScaler(inputCol="num_raw", outputCol="num_scaled", withMean=False, withStd=True),
         VectorAssembler(inputCols=["tfidf", "num_scaled"], outputCol="features"),
-        LogisticRegression(featuresCol="features", labelCol="label", maxIter=50, regParam=0.01),
+        LogisticRegression(featuresCol="features", labelCol="label", maxIter=50, regParam=0.01,
+                           **({"weightCol": weight_col} if weight_col else {})),
     ])
 
 
@@ -135,11 +143,60 @@ def export_review(feats, n, out_dir, seed):
     print(f"\n{len(rev)} komentar -> {out}\nIsi kolom label_manual dengan judol atau bukan, lalu jalankan dengan --manual-labels {out}")
 
 
+def external_features(spark, name):
+    """Dataset berlabel dari bronze/external_labeled/<name>, diproses dengan cleaning dan fitur yang sama."""
+    from processing.feature_engineering import comment_features
+    from processing.spark_cleaning import clean_comments
+
+    raw = spark.read.json(layer_path("bronze", "external_labeled", name))
+    empty = F.lit(None).cast("string")
+    feats = comment_features(clean_comments(raw.withColumn("video_id", empty).withColumn("published_at", empty)))
+    labels = raw.select("comment_id", F.when(F.col("label") == "judol", 1.0).otherwise(0.0).alias("label"))
+    # kunci = huruf saja, supaya spam yang hanya beda emoji/angka tidak terbagi ke train dan test sekaligus
+    return feats.join(labels, "comment_id").withColumn("key", F.regexp_replace("text_clean", "[^a-z]", ""))
+
+
+def train_external(spark, feats, args):
+    """Latih dari dataset eksternal berlabel, lalu prediksi komentar kita (yang tidak ikut training)."""
+    data = external_features(spark, args.external).cache()
+    bucket = F.pmod(F.xxhash64("key", F.lit(args.seed)), F.lit(5))
+    train, test = data.filter(bucket != 0), data.filter(bucket == 0)
+    model = build_pipeline().fit(train)
+    pred = model.transform(test)
+    metrics = binary_metrics(pred)
+    metrics["auc"] = BinaryClassificationEvaluator(labelCol="label", rawPredictionCol="rawPrediction").evaluate(pred)
+    metrics.update(dataset=args.external, train_rows=train.count(), test_rows=test.count(),
+                   evaluated_at=datetime.now().isoformat(timespec="seconds"),
+                   note="Diuji pada bagian dataset eksternal, BUKAN pada komentar yang kita kumpulkan")
+    print(json.dumps(metrics, indent=2))
+    out = oci_config.ROOT / "docs" / "testing" / "comment_model_metrics_external.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    save_model_and_gold(spark, model, feats, f"lr_tfidf_ext_{args.external}_{datetime.now():%Y%m%d}")
+    gold = spark.read.parquet(layer_path("gold", "comments")).filter(F.col("predicted_label") == "judol")
+    print(f"komentar kita yang diprediksi judol: {gold.count():,}. Contoh acak:")
+    gold.orderBy(F.rand(args.seed)).select("confidence", "text_clean").show(20, 100)
+
+
+def save_model_and_gold(spark, model, feats, version):
+    model.write().overwrite().save(layer_path("gold", "models", "comment_classifier"))
+    p1 = vector_to_array(F.col("probability"))[1]
+    gold = (model.transform(feats)
+            .select("comment_id", "video_id", "video_title", "channel_id", "published_at", "text_clean", "like_count",
+                    F.when(F.col("prediction") == 1.0, "judol").otherwise("bukan").alias("predicted_label"),
+                    F.round(F.greatest(p1, 1 - p1), 4).alias("confidence"),
+                    F.lit(version).alias("model_version")))
+    gold.write.mode("overwrite").parquet(layer_path("gold", "comments"))
+    n = spark.read.parquet(layer_path("gold", "comments")).count()
+    print(f"gold/comments: {n:,} baris, model_version={version}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--export-review", type=int, default=0, metavar="N", help="buat sampel N komentar untuk label manual lalu selesai")
     ap.add_argument("--manual-labels", default=None, help="CSV dengan kolom comment_id,label_manual (judol/bukan)")
     ap.add_argument("--metrics-out", default=str(oci_config.ROOT / "docs" / "testing" / "comment_model_metrics.json"))
+    ap.add_argument("--external", default=None, metavar="NAMA", help="latih dari bronze/external_labeled/NAMA")
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args(argv)
 
@@ -148,6 +205,11 @@ def main(argv=None):
     labels_dir = oci_config.local_path("silver", "labels")
     if args.export_review:
         export_review(feats, args.export_review, labels_dir, args.seed)
+        spark.stop()
+        return
+
+    if args.external:
+        train_external(spark, feats, args)
         spark.stop()
         return
 
@@ -169,29 +231,23 @@ def main(argv=None):
     print(f"Label latih: {counts} (label manual dipakai: {n_manual})")
 
     train, test = data.randomSplit([0.8, 0.2], seed=args.seed)
-    model = build_pipeline().fit(train)
+    # kelas tidak seimbang: tiap kelas diberi total bobot yang sama saat training
+    n_train = {r["label"]: r["count"] for r in train.groupBy("label").count().collect()}
+    total = sum(n_train.values())
+    weighted = train.withColumn("weight", F.when(F.col("label") == 1.0, total / (2 * n_train[1.0]))
+                                .otherwise(total / (2 * n_train[0.0])))
+    model = build_pipeline(weight_col="weight").fit(weighted)
     pred = model.transform(test)
     metrics = binary_metrics(pred)
     metrics["auc"] = BinaryClassificationEvaluator(labelCol="label", rawPredictionCol="rawPrediction").evaluate(pred)
-    metrics.update(train_rows=train.count(), test_rows=test.count(), manual_labels_used=n_manual,
+    metrics.update(label_counts=counts, train_rows=train.count(), test_rows=test.count(), manual_labels_used=n_manual,
                    evaluated_at=datetime.now().isoformat(timespec="seconds"),
                    note="Label latih dari aturan kata kunci + review manual; lihat model_evaluation.py")
     print(json.dumps(metrics, indent=2))
     Path(args.metrics_out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.metrics_out).write_text(json.dumps(metrics, indent=2), encoding="utf-8")
 
-    model.write().overwrite().save(layer_path("gold", "models", "comment_classifier"))
-
-    version = f"lr_tfidf_v1_{datetime.now():%Y%m%d}"
-    p1 = vector_to_array(F.col("probability"))[1]
-    gold = (model.transform(feats)
-            .select("comment_id", "video_id", "video_title", "channel_id", "published_at", "text_clean", "like_count",
-                    F.when(F.col("prediction") == 1.0, "judol").otherwise("bukan").alias("predicted_label"),
-                    F.round(F.greatest(p1, 1 - p1), 4).alias("confidence"),
-                    F.lit(version).alias("model_version")))
-    gold.write.mode("overwrite").parquet(layer_path("gold", "comments"))
-    n = spark.read.parquet(layer_path("gold", "comments")).count()
-    print(f"gold/comments: {n:,} baris, model_version={version}")
+    save_model_and_gold(spark, model, feats, f"lr_tfidf_v1_{datetime.now():%Y%m%d}")
     spark.stop()
 
 
